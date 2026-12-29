@@ -4,9 +4,9 @@
     <meta charset="utf-8" />
     <title>Leaflet Historical Map</title>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
-    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster/dist/MarkerCluster.css" />
-    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster/dist/MarkerCluster.Default.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
     <style>
         html, body, #map {height: 100%; margin: 0; padding: 0;}
         .polity-popup .leaflet-popup-content {
@@ -45,6 +45,7 @@
             height: 100%;
             display: block;
             border-radius: 30px;
+            object-fit: cover;
         }
         .cluster-avatar-icon .cluster-badge {
             position: absolute;
@@ -58,8 +59,8 @@
 </head>
 <body>
 <div id="map"></div>
-<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
-<script src="https://unpkg.com/leaflet.markercluster/dist/leaflet.markercluster.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
 <script>
     //import colors from "tailwindcss/colors";
 
@@ -147,6 +148,7 @@
                 border: 2px solid ${clusterColor};
             ">
                 <img src="${avatar}"
+                     style="object-position: ${children[i].options.imagePosition};"
                      onerror="this.onerror=null; this.src='${defaultImageUrl}';"
                      alt=""
                 >
@@ -201,7 +203,7 @@
             personMarkers = [];
         }
     }
-    function addPersonMarker(lat, lon, pid, displayName, imageUrl, camps, mainCamp, campColor) {
+    function addPersonMarker(lat, lon, pid, displayName, imageUrl, imagePosition, camps, mainCamp, campColor) {
         //let campKey = mainCamp || (camps && camps.length > 0 ? camps[0] : null);
         //let campColor = (campKey && campKey && colors.camp[campKey]) ? colors.camp[campKey] : "#000";
         const icon = L.divIcon({
@@ -212,6 +214,8 @@
                          style="
                             width: 30px;
                             height: 30px;
+                            object-fit: cover;
+                            object-position: ${imagePosition};
                             border-radius: 30px;
                             border: 2px solid ${campColor};
                             box-shadow: 0 0 5px rgba(0,0,0,0.5);
@@ -226,6 +230,7 @@
             pid: pid,
             displayName: displayName,
             imageUrl: imageUrl,
+            imagePosition: imagePosition,
             icon: icon,
             //camps: camps,
             //mainCamp: mainCamp,
@@ -332,7 +337,7 @@
 
             clearPersonMarkers();
             (message.persons || []).forEach((p) =>
-                addPersonMarker(p.lat, p.lon, p.pid, p.displayName, p.imageUrl, p.camps, p.mainCamp, p.campColor)
+                addPersonMarker(p.lat, p.lon, p.pid, p.displayName, p.imageUrl, p.imagePosition, p.camps, p.mainCamp, p.campColor)
             )
         }
 

@@ -21,6 +21,33 @@ export function getImageAspect(image: number): number | undefined {
     return width && height ? width / height : undefined;
 }
 
+//Circles use the picture at full width, taken from the top. Anything below 1.25x the width is
+//ignored, and the circle shows the middle of what is left. Never squeezed or stretched.
+const maxCircleHeightRatio = 1.25;
+
+//The scaled picture's size and top/left offset inside a circle of the given diameter
+export function getCircleCrop(image: number, diameter: number) {
+    const heightRatio = 1 / (getImageAspect(image) ?? 1);
+    if (heightRatio < 1) { //wider than tall: fill the height and center sideways
+        const width = diameter / heightRatio;
+        return {width, height: diameter, top: 0, left: (diameter - width) / 2};
+    }
+    const usedRatio = Math.min(heightRatio, maxCircleHeightRatio);
+    return {
+        width: diameter,
+        height: diameter * heightRatio,
+        top: -diameter * (usedRatio - 1) / 2,
+        left: 0,
+    };
+}
+
+//The same crop as a CSS object-position, for the map's <img> tags with object-fit: cover
+export function getCircleObjectPosition(image: number): string {
+    const {height, top} = getCircleCrop(image, 1);
+    const y = height > 1 ? top / (1 - height) : 0.5;
+    return `50% ${(y * 100).toFixed(2)}%`;
+}
+
 export type WebViewImageUris = {
     default: string;
     byPid: Record<string, string>;

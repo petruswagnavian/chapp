@@ -5,7 +5,13 @@ import {Link, router} from "expo-router";
 import {list_of_ages, mappable_years} from '@/constants/ages_years';
 import {all_persons} from '@/constants/persons_data';
 import colors from '@/constants/colors';
-import {loadWebViewImageUris, WebViewImageUris} from '@/utils/personImage';
+import {
+    defaultPersonImage,
+    getCircleObjectPosition,
+    getPersonImage,
+    loadWebViewImageUris,
+    WebViewImageUris
+} from '@/utils/personImage';
 import ClusterPanel from '@/components/ClusterPanel';
 import TransferButton from '@/components/TransferButton';
 import AgeSelector, {Age} from '@/components/AgeSelector';
@@ -119,6 +125,7 @@ const Mapper = () => {
                 return {
                     ...p,
                     imageUrl: imageUris?.byPid[p.pid] ?? imageUris?.default,
+                    imagePosition: getCircleObjectPosition(getPersonImage(p.pid) ?? defaultPersonImage),
                     campColor: campColorOf(p.camps ?? [], p.mainCamp)
                 }
             });

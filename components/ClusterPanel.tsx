@@ -7,7 +7,7 @@ import Animated, {
     withTiming,
 } from 'react-native-reanimated';
 import colors from "@/constants/colors"
-import {defaultPersonImage, getPersonImage} from "@/utils/personImage";
+import {defaultPersonImage, getCircleCrop, getPersonImage} from "@/utils/personImage";
 
 interface Marker {
     pid: string;
@@ -19,6 +19,26 @@ interface Props {
     markers: any[];
     onClose: () => void;
     onSelect: (marker: Marker) => void;
+}
+
+const avatarSize = 36;
+const avatarBorderWidth = 3;
+
+const Avatar = ({pid, color}: {pid: string; color: string}) => {
+    const image = getPersonImage(pid) ?? defaultPersonImage;
+    return (
+        <View style={[styles.avatar, {borderColor: color}]}>
+            <Image
+                source={image}
+                style={[
+                    {position: "absolute"},
+                    getCircleCrop(image, avatarSize - avatarBorderWidth * 2)
+                ]}
+                resizeMode="cover"
+                onError={e => console.log("Image failed", e.nativeEvent.error)}
+            />
+        </View>
+    );
 }
 
 const ClusterPanel =
@@ -71,18 +91,7 @@ const ClusterPanel =
                             ]}
                         >
                             <View style={styles.buttonContent}>
-                                <Image
-                                    source={getPersonImage(item.pid) ?? defaultPersonImage}
-                                    style={{
-                                        width: 36,
-                                        height: 36,
-                                        borderRadius: 18,
-                                        borderWidth: 3,
-                                        borderColor: item.campColor,
-                                    }}
-                                    resizeMode="cover"
-                                    onError={e => console.log("Image failed", e.nativeEvent.error)}
-                                />
+                                <Avatar pid={item.pid} color={item.campColor}/>
                                 <Text style={styles.buttonText}>
                                     {item.displayName.toUpperCase()}
                                 </Text>
@@ -123,6 +132,13 @@ const styles = StyleSheet.create({
         flexDirection: "row",
         alignItems: "center",
         gap: 12,
+    },
+    avatar: {
+        width: avatarSize,
+        height: avatarSize,
+        borderRadius: avatarSize / 2,
+        borderWidth: avatarBorderWidth,
+        overflow: "hidden",
     },
     buttonText: {
         fontFamily: 'ArnoPro-Regular',
