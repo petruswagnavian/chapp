@@ -7,6 +7,7 @@ import { NavigationBar } from 'expo-navigation-bar';
 import {Ionicons} from '@expo/vector-icons';
 import Entypo from '@expo/vector-icons/Entypo';
 import {lighten, darken} from "@/utils/colorUtils";
+import {defaultPersonImage, getPersonImage, getImageAspect} from "@/utils/personImage";
 import {all_persons, Person} from "@/constants/persons_data";
 import colors from "@/constants/colors";
 import TransferButton from "@/components/TransferButton";
@@ -42,7 +43,7 @@ const titleQuotes: Record<string, TitleQuote> = {
         text: "He cannot have God for his father who has not the Church for his mother.",
         source: "On the Unity of the Church 6",
     },
-    athanasius_of_alexandria: {
+    athanasius_i_of_alexandria: {
         text: "He was made man that we might be made God.",
         source: "On the Incarnation 54",
     },
@@ -66,7 +67,7 @@ const titleQuotes: Record<string, TitleQuote> = {
 
 function getRandomQuotedPerson(excludePid?: string): Person | null {
     const pool = all_persons.filter((person) => {
-        const hasImage = person.imageUrl && person.imageUrl.trim().length > 0;
+        const hasImage = getPersonImage(person.pid) !== undefined;
         const hasQuote = titleQuotes[person.pid] !== undefined;
         const isNotAlreadyShown = person.pid !== excludePid;
 
@@ -91,17 +92,10 @@ function TitleFigure({person, columnWidth, columnHeight, portraitHeight}: {
     const fromYear = person?.fromApprox ? "~" + person.fromYear : person?.fromYear;
     const toYear = person?.toApprox ? "~" + person.toYear : person?.toYear;
 
-    const imageUrl = person?.imageUrl?.trim() || undefined;
+    const personImage = person ? getPersonImage(person.pid) : undefined;
     const pictureWidth = columnWidth - figureBorderWidth;
-    const [scaledHeight, setScaledHeight] = useState<number | undefined>();
-    useEffect(() => {
-        setScaledHeight(undefined); //the last person's height must not size this one
-        if (imageUrl && pictureWidth > 0) {
-            Image.getSize(imageUrl, (w, h) => {
-                setScaledHeight(h * (pictureWidth / w));
-            }, (error) => console.error("Failed to get image size", error));
-        }
-    }, [imageUrl, pictureWidth]);
+    const aspect = personImage ? getImageAspect(personImage) : undefined;
+    const scaledHeight = aspect ? pictureWidth / aspect : undefined;
 
     //taller than the frame means we show it from the top and scroll the rest,
     //shorter means we fall back to filling the frame and cropping the sides
@@ -124,11 +118,7 @@ function TitleFigure({person, columnWidth, columnHeight, portraitHeight}: {
                     scrollEnabled={isTall}
                 >
                     <Image
-                        source={
-                            imageUrl
-                                ? { uri: imageUrl }
-                                : require('../assets/images/default_person.png')
-                        }
+                        source={personImage ?? defaultPersonImage}
                         style={{
                             width: '100%',
                             height: pictureHeight,

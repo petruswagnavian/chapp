@@ -1,11 +1,13 @@
 import {StyleSheet, Text, View, Dimensions, ColorValue, ScrollView, Image, Pressable} from 'react-native';
-import React, {useEffect, useState} from 'react';
+import React, {useState} from 'react';
 import {useLocalSearchParams} from "expo-router";
 import {LinearGradient} from "expo-linear-gradient";
 import {all_persons} from "@/constants/persons_data";
-import type {WorkEntry} from "@/constants/persons_data";
+import {persons_works} from "@/constants/persons_works";
+import type {WorkEntry} from "@/constants/persons_works";
 import colors from "@/constants/colors";
 import {lighten, darken} from "@/utils/colorUtils";
+import {getPersonImage, getImageAspect} from "@/utils/personImage";
 import TransferButton from "@/components/TransferButton";
 
 const screenWidth = Dimensions.get("window").width;
@@ -17,40 +19,79 @@ const screenHeight = Dimensions.get("window").height;
 // that inner wrap gets no indent.
 const WORK_INDENT = 20;
 
-const WorkTitle = ({text, time, style, wrapStyle, timeStyle}: {text: string; time?: string; style: any; wrapStyle: any; timeStyle?: any}) => {
+type SpanKind = 'plain' | 'ital' | 'time';
+type Span = {start: number; end: number; kind: SpanKind};
+
+// `*...*` in a work's text marks an italic span, so one entry can mix the two:
+// "Latin translation of *On the Making of Man*". Returns the text with the
+// asterisks stripped, and the character range each span covers in it.
+const parseWorkText = (text: string): {plain: string; spans: Span[]} => {
+    let plain = '';
+    const spans: Span[] = [];
+    text.split('*').forEach((part, i) => {
+        if (!part) return;
+        spans.push({start: plain.length, end: plain.length + part.length, kind: i % 2 === 1 ? 'ital' : 'plain'});
+        plain += part;
+    });
+    return {plain, spans};
+};
+
+const WorkTitle = ({text, time, style, wrapStyle, italStyle, timeStyle}: {text: string; time?: string; style: any; wrapStyle: any; italStyle?: any; timeStyle?: any}) => {
     const [lines, setLines] = useState<string[] | null>(null);
     // Non-breaking spaces keep the parenthesised date atomic. Left breakable it
-    // splits across rows ("... to Hero (4th" / "cent. AD)"), which both reads
-    // badly and defeats the tail match below. The space before it stays normal,
-    // so the date can still move to a line of its own as one unit.
+    // splits across rows ("... to Hero (4th" / "cent. AD)"), which reads badly.
+    // The space before it stays normal, so the date can still move to a line of
+    // its own as one unit.
     const date = time ? `(${time.replace(/ /g, '\u00A0')})` : '';
+    const {plain, spans} = parseWorkText(text);
+    const full = date ? `${plain} ${date}` : plain;
+    if (date) {
+        // Starts at the separating space, so every character belongs to a run.
+        spans.push({start: plain.length, end: full.length, kind: 'time'});
+    }
+    const kindStyle = (kind: SpanKind) =>
+        kind === 'ital' ? italStyle : kind === 'time' ? timeStyle : undefined;
+
+    // The styled runs covering [from, to) of the full text.
+    const renderRange = (from: number, to: number) => spans
+        .filter(s => s.end > from && s.start < to)
+        .map((s, i) => (
+            <Text key={i} style={kindStyle(s.kind)}>
+                {full.slice(Math.max(s.start, from), Math.min(s.end, to))}
+            </Text>
+        ));
 
     if (!lines) {
+        // Measured with the same runs it is rendered with: italic glyphs are
+        // narrower, so measuring in one face and rendering in another would move
+        // the line breaks.
         return (
             <View style={{paddingRight: WORK_INDENT}}>
                 <Text
                     style={style}
                     onTextLayout={(e) => setLines(e.nativeEvent.lines.map(l => l.text))}
                 >
-                    {date ? `${text} ${date}` : text}
+                    {renderRange(0, full.length)}
                 </Text>
             </View>
         );
     }
 
+    // Each measured line is located in the full text, so the runs can be cut at
+    // line boundaries. A break at a space consumes that space, so lines are
+    // matched trimmed and searched for from where the previous one ended.
+    let cursor = 0;
     return (
         <View>
             {lines.map((lineText, index) => {
-                // Match on the parenthesised date alone, not on the leading space:
-                // when the break falls at that space it is consumed as the line
-                // break, leaving the date at the very start of the last line.
-                const cut = date ? lineText.lastIndexOf(date) : -1;
-                const dated = index === lines.length - 1 && cut >= 0
-                    && cut + date.length >= lineText.trimEnd().length;
+                const core = lineText.trim();
+                const found = full.indexOf(core, cursor);
+                const start = found >= 0 ? found : cursor;
+                const end = start + core.length;
+                cursor = end;
                 return (
                     <Text key={index} style={[style, index > 0 && wrapStyle]}>
-                        {dated ? lineText.slice(0, cut) : lineText}
-                        {dated && <Text style={timeStyle}>{lineText.slice(cut)}</Text>}
+                        {renderRange(start, end)}
                     </Text>
                 );
             })}
@@ -73,19 +114,9 @@ const Identity = () => {
 
     const {pid} = useLocalSearchParams();
     const person = all_persons.find(p => p.pid === pid);
-    const [imgHeight, setImgHeight] = useState<number | undefined>();
-    const imageUrl = person?.imageUrl?.trim() || undefined;
-    useEffect(() => {
-        if (imageUrl && infoScrollAreaWidth > 0) { //depends on person?.imageUrl and infoScrollAreaWidth
-            Image.getSize(imageUrl, (w, h) => {
-                const targetWidth = infoScrollAreaWidth - scrollAreaPadding * 2.4;
-                const scaledHeight = h * (targetWidth / w);
-                setImgHeight(scaledHeight);
-            }, (error) => console.error("Failed to get image size", error));
-        } else {
-            setImgHeight(undefined);
-        }
-    }, [imageUrl, infoScrollAreaWidth, scrollAreaPadding]);
+    const personImage = person ? getPersonImage(person.pid) : undefined;
+    const imgWidth = infoScrollAreaWidth - scrollAreaPadding * 2.4;
+    const imgAspect = personImage ? getImageAspect(personImage) : undefined;
     if (!person) {
         return (
             <View style={{flex: 1}}>
@@ -112,10 +143,11 @@ const Identity = () => {
     const toYear = person.toApprox ? "~" + person.toYear : person.toYear;
     const birthplace = person.birthplace?.trim();
     const deathplace = person.deathplace?.trim();
+    const works = persons_works[person.pid] ?? {};
     const hasKnownWritings =
-        !!person.authentic_works?.length ||
-        !!person.disputed_works?.length ||
-        !!person.pseudo_works?.length;
+        !!works.authentic_works?.length ||
+        !!works.disputed_works?.length ||
+        !!works.pseudo_works?.length;
     const renderWorkList = (works: WorkEntry[] | undefined) => {
         if (!works?.length) {
             return null;
@@ -132,6 +164,7 @@ const Identity = () => {
                             work.ital && styles.workItalic,
                         ]}
                         wrapStyle={styles.workItemWrap}
+                        italStyle={styles.workItalic}
                         timeStyle={styles.workTime}
                     />
                 ))}
@@ -288,12 +321,12 @@ const Identity = () => {
                     <Text style={styles.infoHeader}>
                         {person.displayName}{"\n"}({fromYear} – {toYear})
                     </Text>
-                    {imageUrl && (
+                    {personImage !== undefined && (
                         <Image
-                            source={{uri: person.imageUrl}}
+                            source={personImage}
                             style={{
-                                height: imgHeight ?? infoScrollAreaWidth * 1.5,
-                                width: infoScrollAreaWidth - (scrollAreaPadding * 2.4),
+                                height: imgAspect ? imgWidth / imgAspect : infoScrollAreaWidth * 1.5,
+                                width: imgWidth,
                                 //height: infoScrollAreaWidth * 1.25,
                                 //height: imgHeight,
                                 borderWidth: 8,
@@ -326,32 +359,32 @@ const Identity = () => {
                         <View style={styles.knownWritingsBox}>
                             <Text style={styles.knownWritingsHeader}>Known writings:</Text>
                             <View style={styles.knownWritingsRows}>
-                                {!!person.authentic_works?.length && (
+                                {!!works.authentic_works?.length && (
                                     <View style={styles.workCategory}>
                                         <Text style={styles.workLabel}>Authentic:</Text>
-                                        {renderWorkList(person.authentic_works)}
+                                        {renderWorkList(works.authentic_works)}
                                     </View>
                                 )}
-                                {!!person.disputed_works?.length && (
+                                {!!works.disputed_works?.length && (
                                     <View style={styles.workCategory}>
                                         <Text style={styles.workLabel}>Disputed:</Text>
-                                        {renderWorkList(person.disputed_works)}
+                                        {renderWorkList(works.disputed_works)}
                                     </View>
                                 )}
-                                {!!person.pseudo_works?.length && (
+                                {!!works.pseudo_works?.length && (
                                     <View style={styles.workCategory}>
                                         <Text style={styles.workLabel}>Pseudepigrapha:</Text>
-                                        {renderWorkList(person.pseudo_works)}
+                                        {renderWorkList(works.pseudo_works)}
                                     </View>
                                 )}
                             </View>
                         </View>
                     )}
-                    {!!person.works_about?.length && (
+                    {!!works.works_about?.length && (
                         <View style={styles.knownWritingsBox}>
                             <Text style={styles.knownWritingsHeader}>{`Works about ${person.displayName}:`}</Text>
                             <View style={styles.knownWritingsRows}>
-                                {renderWorkList(person.works_about)}
+                                {renderWorkList(works.works_about)}
                             </View>
                         </View>
                     )}

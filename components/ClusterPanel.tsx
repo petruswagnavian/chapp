@@ -7,11 +7,11 @@ import Animated, {
     withTiming,
 } from 'react-native-reanimated';
 import colors from "@/constants/colors"
+import {defaultPersonImage, getPersonImage} from "@/utils/personImage";
 
 interface Marker {
     pid: string;
     displayName: string;
-    imageUrl: string;
 }
 
 interface Props {
@@ -72,7 +72,7 @@ const ClusterPanel =
                         >
                             <View style={styles.buttonContent}>
                                 <Image
-                                    source={{uri: item.imageUrl}}
+                                    source={getPersonImage(item.pid) ?? defaultPersonImage}
                                     style={{
                                         width: 36,
                                         height: 36,

@@ -1,4 +1,5 @@
 import {all_persons, Person} from "@/constants/persons_data";
+import {getPersonImage} from "@/utils/personImage";
 
 export type CampGroup = string[];
 
@@ -13,7 +14,7 @@ export function getRandomPersonFromCamps(
     excludePids: Set<string> = new Set()
 ): Person | null {
     const pool = all_persons.filter((person) => {
-        const hasImage = person.imageUrl && person.imageUrl.trim().length > 0;
+        const hasImage = getPersonImage(person.pid) !== undefined;
         const isInAllowedCamp = person.camps.some((camp) => campsAllowed.includes(camp));
         const isNotAlreadyUsed = !excludePids.has(person.pid);
 

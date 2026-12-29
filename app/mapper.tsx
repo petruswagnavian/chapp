@@ -1,10 +1,11 @@
-import {StyleSheet, Text, View, Dimensions, Image} from 'react-native';
+import {StyleSheet, Text, View, Dimensions} from 'react-native';
 import React, {useState, useEffect, useRef, useMemo} from 'react';
 import {WebView, WebViewMessageEvent} from 'react-native-webview';
 import {Link, router} from "expo-router";
 import {list_of_ages, mappable_years} from '@/constants/ages_years';
 import {all_persons} from '@/constants/persons_data';
 import colors from '@/constants/colors';
+import {loadWebViewImageUris, WebViewImageUris} from '@/utils/personImage';
 import ClusterPanel from '@/components/ClusterPanel';
 import TransferButton from '@/components/TransferButton';
 import AgeSelector, {Age} from '@/components/AgeSelector';
@@ -14,10 +15,6 @@ import YearSlider from '@/components/YearSlider';
 
 const screenWidth = Dimensions.get('window').width;
 const screenHeight = Dimensions.get('window').height;
-
-const DEFAULT_PERSON_IMAGE = Image.resolveAssetSource(
-    require('@/assets/images/default_person.png')
-).uri;
 
 const DEBOUNCE_MAP_MS = 30;
 const DEBOUNCE_PERSONS_MS = 30;
@@ -64,13 +61,14 @@ const Mapper = () => {
     const [selectedAge, setSelectedAge] = useState<Age>(list_of_ages[0])
     const [currentYear, setCurrentYear] = useState<number>(selectedAge.startYear)
 
-    const sendConfigToWebView = () => {
-        webviewRef.current?.postMessage(JSON.stringify({
-            type: "SET_CONFIG",
-            colors,
-            defaultImage: DEFAULT_PERSON_IMAGE
-        }))
-    }
+    const [imageUris, setImageUris] = useState<WebViewImageUris | null>(null);
+    useEffect(() => {
+        let mounted = true;
+        loadWebViewImageUris().then(uris => {
+            if (mounted) setImageUris(uris);
+        });
+        return () => {mounted = false};
+    }, []);
 
     const handleSelectAge = (age: Age) => {
         setSelectedAge(age);
@@ -84,7 +82,6 @@ const Mapper = () => {
     const handleLoadEnd = () => {
         console.log('[RN] Webview loaded');
         setWebviewLoaded(true);
-        sendConfigToWebView();
     }
 
     const [layout, setLayout] = useState<{ width: number; height: number }>({
@@ -119,16 +116,13 @@ const Mapper = () => {
         return all_persons
             .filter(p => personsDebouncedYear >= p.fromYear && personsDebouncedYear <= p.toYear)
             .map(p => {
-                const finalImageUrl = (p.imageUrl && p.imageUrl.trim() != "")
-                    ? p.imageUrl
-                    : DEFAULT_PERSON_IMAGE;
                 return {
                     ...p,
-                    imageUrl: finalImageUrl,
+                    imageUrl: imageUris?.byPid[p.pid] ?? imageUris?.default,
                     campColor: campColorOf(p.camps ?? [], p.mainCamp)
                 }
             });
-    }, [personsDebouncedYear]);
+    }, [personsDebouncedYear, imageUris]);
 
     //map debounce and snapped years
     useEffect(() => {
@@ -179,9 +173,19 @@ const Mapper = () => {
         }))
     }, [webviewLoaded, mapCommit]);
 
+    //config to WebView, must be posted before the persons that use the default image
+    useEffect(() => {
+        if (!webviewLoaded || !imageUris) return;
+        webviewRef.current?.postMessage(JSON.stringify({
+            type: "SET_CONFIG",
+            colors,
+            defaultImage: imageUris.default
+        }))
+    }, [webviewLoaded, imageUris]);
+
     //person debounce
     useEffect(() => {
-        if (!webviewLoaded) return
+        if (!webviewLoaded || !imageUris) return
         //console.log('[RN] posting UPDATE_PERSONS');
         const seq = ++personsSeqRef.current;
         webviewRef.current?.postMessage(JSON.stringify({
@@ -190,7 +194,7 @@ const Mapper = () => {
             year: personsDebouncedYear,
             personsVersion: seq
         }))
-    }, [webviewLoaded, visiblePersons, personsDebouncedYear])
+    }, [webviewLoaded, imageUris, visiblePersons, personsDebouncedYear])
 
     return (
         <View
